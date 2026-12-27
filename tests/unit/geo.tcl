@@ -564,6 +564,18 @@ start_server {tags {"geo"}} {
         assert_equal {{1 0.0001} {2 9.8182}} [r GEORADIUS points -122.407107 37.794300 30 mi ASC WITHDIST]
     }
 
+    test {GEOSEARCH includes a point at the northern edge of the radius} {
+        r del points{t}
+        r geoadd points{t} 17.863975363761227 24.06452746002445 edge
+        # Use the decoded longitude so the point is directly north. Converting
+        # the exact distance back to degrees can round the upper bound down.
+        set lon [lindex [r geopos points{t} edge] 0 0]
+        set lat 24.061889794633828
+        r geosearchstore distances{t} points{t} fromlonlat $lon $lat byradius 1000 m storedist
+        set radius [r zscore distances{t} edge]
+        r geosearch points{t} fromlonlat $lon $lat byradius $radius m
+    } {edge}
+
     foreach {type} {byradius bybox} {
     test "GEOSEARCH fuzzy test - $type" {
         if {$::accurate} { set attempt 300 } else { set attempt 30 }
