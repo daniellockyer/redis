@@ -33,6 +33,7 @@
 #include "zset_btree.h"
 #include "debugmacro.h"
 #include "pqsort.h"
+#include <math.h>
 
 /* Things exported from t_zset.c only for geo.c, since it is the only other
  * part of Redis that requires close zset introspection. */
@@ -239,6 +240,13 @@ int geoWithinShape(GeoShape *shape, double score, double *xy, double *distance) 
     /* Note that geohashGetDistanceIfInRadiusWGS84() takes arguments in
      * reverse order: longitude first, latitude later. */
     if (shape->type == CIRCULAR_TYPE) {
+        /* Latitude alone gives a lower bound on great-circle distance.
+         * Leave a margin of 1e-9 degrees (~0.1 mm) for rounding at the
+         * circle's edge, and keep the original haversine calculation for
+         * potentially antipodal points where it can round out of range. */
+        if ((xy[1] < shape->bounds[1] - 1e-9 || xy[1] > shape->bounds[3] + 1e-9) &&
+            fabs(xy[0] - shape->xy[0]) < 90)
+            return C_ERR;
         if (!geohashGetDistanceIfInRadiusWGS84(shape->xy[0], shape->xy[1], xy[0], xy[1],
                                                shape->t.radius*shape->conversion, distance))
             return C_ERR;
